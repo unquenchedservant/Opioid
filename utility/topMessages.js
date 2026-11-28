@@ -6,6 +6,7 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   weekday: 'short',
   hour: 'numeric',
+  minute: 'numeric',
   hour12: false,
 });
 
@@ -30,6 +31,15 @@ function isTrackingWindow(date = new Date(), startHour = 21) {
   const weekday = parts.find(part => part.type === 'weekday').value;
   const hour = Number(parts.find(part => part.type === 'hour').value);
   return (weekday === 'Fri' || weekday === 'Sat') && hour >= startHour;
+}
+
+// Minutes elapsed since startHour on the ET wall clock (negative before it). Doesn't check
+// the weekday -- pair it with isTrackingWindow for "how far into tonight's show" logic.
+function getMinutesIntoShow(date = new Date(), startHour = 21) {
+  const parts = DATE_TIME_FORMATTER.formatToParts(date);
+  const hour = Number(parts.find(part => part.type === 'hour').value);
+  const minute = Number(parts.find(part => part.type === 'minute').value);
+  return (hour - startHour) * 60 + minute;
 }
 
 function getETDateString(date = new Date()) {
@@ -83,4 +93,4 @@ function formatEpisodeDate(dateString) {
 // announcements and /activity stats), so they read as one consistent feature.
 const TOP_MESSAGES_COLOR = 0xF5A623;
 
-module.exports = { isTrackingWindow, getETDateString, getETPreviousYearMonth, getMonthLabel, formatEpisodeDate, TOP_MESSAGES_COLOR };
+module.exports = { isTrackingWindow, getMinutesIntoShow, getETDateString, getETPreviousYearMonth, getMonthLabel, formatEpisodeDate, TOP_MESSAGES_COLOR };

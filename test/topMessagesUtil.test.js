@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isTrackingWindow, getETDateString, getETPreviousYearMonth, getMonthLabel, formatEpisodeDate } = require('../utility/topMessages');
+const { isTrackingWindow, getMinutesIntoShow, getETDateString, getETPreviousYearMonth, getMonthLabel, formatEpisodeDate } = require('../utility/topMessages');
 
 // Builds a UTC instant for a given America/New_York wall-clock time. offsetHours is the ET
 // UTC offset for that date -- 4 for EDT (roughly Mar-Nov), 5 for EST (roughly Nov-Mar).
@@ -37,6 +37,22 @@ test('isTrackingWindow: Wednesday at 9pm ET is not in the window', () => {
 test('isTrackingWindow: honors a custom startHour independent of the 9pm default', () => {
   assert.equal(isTrackingWindow(etInstant(2026, 8, 21, 20, 0, 4), 20), true);
   assert.equal(isTrackingWindow(etInstant(2026, 8, 21, 19, 59, 4), 20), false);
+});
+
+test('getMinutesIntoShow: counts minutes past 9pm ET', () => {
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 21, 0, 4)), 0);
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 21, 29, 4)), 29);
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 21, 30, 4)), 30);
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 23, 59, 4)), 179);
+});
+
+test('getMinutesIntoShow: works under EST as well as EDT', () => {
+  assert.equal(getMinutesIntoShow(etInstant(2026, 11, 27, 21, 45, 5)), 45);
+});
+
+test('getMinutesIntoShow: negative before the start hour, and honors a custom startHour', () => {
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 20, 50, 4)), -10);
+  assert.equal(getMinutesIntoShow(etInstant(2026, 8, 21, 20, 50, 4), 20), 50);
 });
 
 test('getETDateString: formats an ET wall-clock date as YYYY-MM-DD', () => {
