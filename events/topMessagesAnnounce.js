@@ -1,8 +1,8 @@
-const { Events } = require('discord.js');
+const { Events, ThreadAutoArchiveDuration } = require('discord.js');
 const logger = require('../utility/logger');
 const Scheduler = require('../utility/scheduler');
 const config = require('../utility/config');
-const { getETDateString, getETPreviousYearMonth } = require('../utility/topMessages');
+const { getETDateString, getETPreviousYearMonth, getMonthLabel, formatEpisodeDate } = require('../utility/topMessages');
 const { topMessagesSettingsDB, topMessagesCountDB } = require('../db/topMessages');
 
 function formatLeaderboard(title, rows) {
@@ -12,6 +12,24 @@ function formatLeaderboard(title, rows) {
   });
   msg += '\nWant to see your own stats over the last 10 episodes? Use `/activity stats`';
   return msg;
+}
+
+// Posts to the announcements channel with a discussion thread attached, so @everyone only
+// needs "Send Messages in Threads" there -- not "Send Messages" in the channel itself.
+// Thread failures are logged rather than thrown: the leaderboard already went out either way.
+async function announceWithThread(client, content, threadName) {
+  const annCh = await client.channels.fetch(config.announcementsID);
+  const announcement = await annCh.send({ content });
+
+  try {
+    await announcement.startThread({
+      name: threadName,
+      autoArchiveDuration: ThreadAutoArchiveDuration.OneDay,
+    });
+  }
+  catch (error) {
+    logger.error(`Failed to create "${threadName}" discussion thread: ${error.stack || error}`);
+  }
 }
 
 async function handleNightlyAnnounce(client) {
@@ -30,22 +48,21 @@ async function handleNightlyAnnounce(client) {
     return;
   }
 
-  const annCh = await client.channels.fetch(config.announcementsID);
-  await annCh.send({ content: formatLeaderboard('Tonight\'s top chatters:', top) });
+  await announceWithThread(client, formatLeaderboard('Tonight\'s top chatters:', top), `Top chatters — ${formatEpisodeDate(showDate)}`);
 }
 
 async function handleMonthlyAnnounce(client) {
   logger.info('Handling monthly top messages announcement');
 
   const displayCount = await topMessagesSettingsDB.getDisplayCount(config.guildID);
-  const top = await topMessagesCountDB.getTopForMonth(config.guildID, getETPreviousYearMonth(), displayCount);
+  const yearMonth = getETPreviousYearMonth();
+  const top = await topMessagesCountDB.getTopForMonth(config.guildID, yearMonth, displayCount);
   if (top.length === 0) {
     logger.info('No messages tracked last month, skipping monthly top messages announcement');
     return;
   }
 
-  const annCh = await client.channels.fetch(config.announcementsID);
-  await annCh.send({ content: formatLeaderboard('This month\'s top chatters:', top) });
+  await announceWithThread(client, formatLeaderboard('This month\'s top chatters:', top), `Top chatters — ${getMonthLabel(yearMonth)}`);
 }
 
 module.exports = {
@@ -54,8 +71,9 @@ module.exports = {
   execute(client) {
     const scheduler = new Scheduler(client);
 
-    // Fires at 11:59pm ET only on Fridays (5) and Saturdays (6) -- the tail end of the
-    // 9pm-12am tracking window from utility/topMessages.js.
+    // Fires at midnight ET rolling into Saturday (6) and Sunday (0) -- right as the Fri/Sat
+    // 9pm-12am tracking window ends. handleNightlyAnnounce steps back an hour to get the
+    // show's date, since "now" is already the next calendar day.
     scheduler.scheduleDaily(async () => {
       await handleNightlyAnnounce(client);
     }, '0 0 * * 6,0', { timezone: 'America/New_York' });
